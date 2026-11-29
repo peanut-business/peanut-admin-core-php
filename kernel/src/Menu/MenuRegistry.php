@@ -124,10 +124,13 @@ final class MenuRegistry
         }
         if ($definition->type === 'link') {
             $url = $definition->routePath ?? '';
-            $parts = parse_url($url);
-            $scheme = is_array($parts) ? ($parts['scheme'] ?? null) : null;
-            $host = is_array($parts) ? ($parts['host'] ?? null) : null;
-            if (!in_array($scheme, ['https'], true) || !is_string($host) || ($this->linkAllowlist !== [] && !in_array($host, $this->linkAllowlist, true))) {
+            $mode = $definition->navigationMode;
+            $host = parse_url($url, PHP_URL_HOST);
+            $legacy = $mode === null || $mode === 'route';
+            $valid = $legacy
+                ? is_string($host) && parse_url($url, PHP_URL_SCHEME) === 'https'
+                : MenuLinkTarget::isValid($mode, $url);
+            if (!$valid || (is_string($host) && $this->linkAllowlist !== [] && !in_array($host, $this->linkAllowlist, true))) {
                 throw new ModuleException('MODULE_MANIFEST_INVALID', "Unsafe menu link: {$definition->key}");
             }
         }

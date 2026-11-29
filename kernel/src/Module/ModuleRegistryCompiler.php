@@ -414,11 +414,21 @@ final readonly class ModuleRegistryCompiler
         if (isset($menus[$menuKey])) {
             throw new ModuleException('MODULE_REGISTRY_CONFLICT', "Duplicate menu key: {$menuKey}");
         }
+        if (array_key_exists('navigation_mode', $menu)) {
+            $mode = $this->arrayString($menu, 'navigation_mode', $moduleKey);
+            $path = $this->arrayString($menu, 'route_path', $moduleKey);
+            if (($menu['type'] ?? null) !== 'link' || !\PeanutAdmin\Kernel\Menu\MenuLinkTarget::isValid($mode, $path)) {
+                throw new ModuleException('MODULE_MANIFEST_INVALID', "Unsafe menu link target: {$menuKey}");
+            }
+        }
         if (($menu['type'] ?? null) === 'page') {
             $component = $this->arrayString($menu, 'component_key', $moduleKey);
             if (!in_array($component, $this->frontendComponents, true)) {
                 throw new ModuleException('MODULE_CONTRACT_MISSING', "Unknown frontend component: {$component}");
             }
+        }
+        if (($menu['type'] ?? null) === 'page'
+            || (in_array($menu['type'] ?? null, ['action', 'operation'], true) && isset($menu['required_permission']))) {
             $this->assertAccessibleOwner(
                 $this->arrayString($menu, 'required_permission', $moduleKey),
                 'permission',

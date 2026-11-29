@@ -218,16 +218,54 @@
               "key": { "type": "string", "minLength": 1, "maxLength": 160 },
               "scope": { "enum": ["platform", "tenant"] },
               "parent_key": { "type": ["string", "null"] },
-              "type": { "enum": ["group", "page", "link"] },
+              "type": { "enum": ["group", "page", "link", "action", "operation"] },
               "name": { "type": "string", "minLength": 1, "maxLength": 160 },
               "route_name": { "type": ["string", "null"] },
               "route_path": { "type": ["string", "null"] },
+              "navigation_mode": { "enum": ["internal", "external", "external-new-window", "iframe"] },
+              "default_member": { "type": "boolean" },
               "component_key": { "type": ["string", "null"] },
               "required_permission": { "type": ["string", "null"] },
               "icon": { "type": ["string", "null"] },
               "sort_order": { "type": "integer" },
-              "client_keys": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } }
-            }
+              "client_keys": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+              "api_bindings": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "array",
+                  "minItems": 2,
+                  "prefixItems": [
+                    { "enum": ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"] },
+                    { "type": "string", "minLength": 2, "pattern": "^/[^?#\\s]+$" }
+                  ],
+                  "items": false
+                }
+              }
+            },
+            "allOf": [
+              {
+                "if": { "required": ["navigation_mode"] },
+                "then": {
+                  "required": ["route_path"],
+                  "properties": {
+                    "type": { "const": "link" },
+                    "route_path": { "type": "string", "minLength": 1, "maxLength": 255 }
+                  }
+                }
+              },
+              {
+                "if": { "required": ["api_bindings"] },
+                "then": { "properties": { "scope": { "const": "tenant" } } }
+              },
+              {
+                "if": { "properties": { "type": { "enum": ["action", "operation"] } } },
+                "then": {
+                  "required": ["parent_key", "api_bindings"],
+                  "properties": { "scope": { "const": "tenant" }, "parent_key": { "type": "string", "minLength": 1 } }
+                }
+              }
+            ]
           }
         },
         "permissions": {
