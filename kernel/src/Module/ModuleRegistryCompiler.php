@@ -78,6 +78,7 @@ final readonly class ModuleRegistryCompiler
         $declaredTableOwners = [];
         $dependencyKeys = [];
         $menus = [];
+        $nodeCapabilityOwners = [];
         foreach ($ordered as $document) {
             $key = $this->string($document, 'key');
             $dependencyKeys[$key] = $this->dependencyKeys($document, $byKey);
@@ -94,6 +95,20 @@ final readonly class ModuleRegistryCompiler
             }
             foreach ($catalog['permissions'] ?? [] as $permission) {
                 $this->claim($permissionOwners, $this->arrayString($permission, 'key', $key), $key, 'permission');
+            }
+            foreach ($catalog['menus'] ?? [] as $menu) {
+                foreach ($menu['capabilities'] ?? [] as $capability) {
+                    // Module keys can themselves have several dotted segments.
+                    $owner = $capability;
+                    do {
+                        $separator = strrpos($owner, '.');
+                        $owner = $separator === false ? '' : substr($owner, 0, $separator);
+                    } while ($owner !== '' && !isset($byKey[$owner]));
+                    if ($owner !== $key) {
+                        throw new ModuleException('MODULE_REGISTRY_CONFLICT', "Module {$key} cannot grant capability {$capability}.");
+                    }
+                    $this->claim($nodeCapabilityOwners, $capability, $key, 'node capability');
+                }
             }
             foreach ($catalog['data_conditions'] ?? [] as $condition) {
                 $this->claim($conditionOwners, $this->arrayString($condition, 'key', $key), $key, 'data condition');
@@ -125,6 +140,11 @@ final readonly class ModuleRegistryCompiler
             }
         }
 
+        // Resource checks may consume a direct node capability without a legacy permission package.
+        $functionalOwners = $permissionOwners;
+        foreach ($nodeCapabilityOwners as $capability => $owner) {
+            $this->claim($functionalOwners, $capability, $owner, 'functional capability');
+        }
         foreach ($ordered as $document) {
             $key = $this->string($document, 'key');
             $catalog = $this->catalog($document);
@@ -134,7 +154,7 @@ final readonly class ModuleRegistryCompiler
                     $key,
                     $dependencyKeys[$key],
                     $targetOwners,
-                    $permissionOwners,
+                    $functionalOwners,
                     $conditionOwners,
                 );
             }
@@ -427,8 +447,10 @@ final readonly class ModuleRegistryCompiler
                 throw new ModuleException('MODULE_CONTRACT_MISSING', "Unknown frontend component: {$component}");
             }
         }
-        if (($menu['type'] ?? null) === 'page'
-            || (in_array($menu['type'] ?? null, ['action', 'operation'], true) && isset($menu['required_permission']))) {
+        $nodePage = ($menu['scope'] ?? null) === 'tenant' && array_key_exists('capabilities', $menu);
+        $type = $menu['type'] ?? null;
+        if (($type === 'page' && !$nodePage)
+            || (in_array($type, ['page', 'action', 'operation'], true) && isset($menu['required_permission']))) {
             $this->assertAccessibleOwner(
                 $this->arrayString($menu, 'required_permission', $moduleKey),
                 'permission',

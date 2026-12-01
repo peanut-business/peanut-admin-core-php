@@ -46,7 +46,9 @@ final class MenuRegistry
         $permissionCache = [];
         $visible = [];
         foreach ($this->byKey as $key => $definition) {
-            if (!in_array($clientKey, $definition->clientKeys, true)) {
+            // A page authored solely for node authorization has no legacy permission grant.
+            if (($definition->type === 'page' && $definition->requiredPermission === null)
+                || !in_array($clientKey, $definition->clientKeys, true)) {
                 continue;
             }
             if ($definition->moduleKey !== 'core') {
@@ -119,7 +121,7 @@ final class MenuRegistry
             throw new ModuleException('MODULE_MANIFEST_INVALID', "Invalid menu definition: {$definition->key}");
         }
         if ($definition->type === 'page'
-            && ($definition->routeName === null || $definition->componentKey === null || $definition->requiredPermission === null)) {
+            && ($definition->routeName === null || $definition->componentKey === null)) {
             throw new ModuleException('MODULE_MANIFEST_INVALID', "Page menu is incomplete: {$definition->key}");
         }
         if ($definition->type === 'link') {

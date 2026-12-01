@@ -120,6 +120,43 @@ final class ModuleRegistryCompilerTest extends TestCase
         self::assertSame(['example.target', 'example.work-item'], $registry->moduleKeys());
     }
 
+    public function testTenantNodeSuppliesAnExplicitModuleCapabilityWithoutALegacyPermissionPackage(): void
+    {
+        $key = 'example.work-item.review';
+        $node = ['key' => 'example.work-item.page', 'type' => 'page', 'scope' => 'tenant',
+            'component_key' => 'example.target.list', 'capabilities' => [$key]];
+        $resource = ['key' => 'example.work-item.record', 'ownership' => 'tenant_owned', 'provider' => 'WorkItemQueryProvider',
+            'operations' => [['key' => 'review', 'target_cardinality' => 'none', 'permissions' => [$key]]]];
+        $compiled = $this->compiler()->compile([
+            $this->manifest('example.work-item', protectedResources: [$resource], menus: [$node]),
+        ]);
+        self::assertSame([$key], $compiled->menus[$node['key']]['capabilities']);
+        foreach (['core.member.read', 'example.target.read'] as $foreignKey) {
+            $node['capabilities'] = [$foreignKey];
+            $this->expectModuleCode('MODULE_REGISTRY_CONFLICT', fn() => $this->compiler()->compile([
+                $this->manifest('example.target', permissions: [$this->permission('example.target.read')]),
+                $this->manifest('example.work-item', ['example.target'], menus: [$node]),
+            ]));
+        }
+    }
+
+    public function testSchemaRestrictsCapabilityGrantsToTenantAuthorizationNodes(): void
+    {
+        $schema = json_decode(file_get_contents(dirname(__DIR__, 3) . '/resources/schemas/module-manifest.schema.json'));
+        $item = $schema->properties->catalog->properties->menus->items;
+        $validator = new Validator();
+        $node = (object) ['key' => 'example.target.approve', 'name' => 'Approve', 'scope' => 'tenant',
+            'type' => 'operation', 'parent_key' => 'example.target', 'api_bindings' => [],
+            'client_keys' => ['admin-web'], 'capabilities' => ['example.target.approve']];
+        self::assertTrue($validator->validate($node, $item)->isValid());
+        $node->type = 'group';
+        self::assertFalse($validator->validate($node, $item)->isValid());
+        $node->type = 'page';
+        $node->scope = 'platform';
+        unset($node->api_bindings);
+        self::assertFalse($validator->validate($node, $item)->isValid());
+    }
+
     public function testCompilerRejectsDuplicateTargetOwnershipAndMissingProviders(): void
     {
         $target = [[
