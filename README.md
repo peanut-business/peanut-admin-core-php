@@ -6,6 +6,8 @@
 
 模块清单可声明 `optional_dependencies: [{"module_key": "vendor.module", "version": "^1.0"}]`，条目形状与 `dependencies` 相同。只有显式加入同一编译集合的可选模块才参与版本核验、依赖顺序、循环检查和公开 exports/imports 边界；缺席不会触发安装、迁移或租户启用，也不会变成 `tenant.requires`。原必需依赖仍必须存在，不能用重复的可选声明降低该要求。
 
+租户的 page、action、operation 可在菜单声明中用 `capabilities` 列出授予该节点时取得的独立业务操作键，例如 `["example.order.approve"]`。键属于当前模块，可供受保护资源操作的 `operations[].permissions` 或业务服务独立核验。角色、套餐和安装状态由 Identity 判定。节点的 API 访问单独通过 `api_bindings` 声明。仅面向节点授权的租户页面可以显式声明 `capabilities` 并省略历史 `required_permission`，旧权限导航会隐藏这类页面。
+
 缺席可选模块的普通 PHP 参数／返回类型声明可以保留；没有其源码时不能审计该类型是否公开。命名空间沿用宿主验证的映射或 key 派生布局，不推断第三方包归属。宿主必须按已编译模块选择运行贡献，不加载依赖缺席接口／基类的提供者或执行缺席模块调用；声明可选依赖不授予内部服务或业务权限。模块选中后仍只允许其明确导出的类型。租户启停始终仅由 `tenant.requires` 决定硬依赖。
 
 Composer 包名保持 `peanut-admin/core`，版本从 Git 分支／标签取得；开发消费者精确锁定 `dev-dev` 的源码提交，发行消费者使用公共渠道的精确版本。已发布版本及来源以 [GitHub Releases](https://github.com/peanut-business/peanut-admin-core-php/releases)、Packagist 对应标签提交及实际 dist 内容为准，开发提交不表示已发行，既有标签不改写。

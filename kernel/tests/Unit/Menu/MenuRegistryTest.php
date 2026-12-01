@@ -15,6 +15,7 @@ final class MenuRegistryTest extends TestCase
     {
         $registry = new MenuRegistry([
             new MenuDefinition('example', 'example.target', 'tenant', null, 'group', 'Example', null, null, null, null, ['admin-web']),
+            new MenuDefinition('example.direct', 'example.target', 'tenant', 'example', 'page', 'Direct', 'example.direct', '/direct', 'example.direct', null, ['admin-web']),
             new MenuDefinition('example.list', 'example.target', 'tenant', 'example', 'page', 'List', 'example.list', '/example', 'example.list', 'example.read', ['admin-web']),
         ]);
 
