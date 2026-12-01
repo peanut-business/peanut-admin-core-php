@@ -201,6 +201,19 @@ final class ModuleRegistryCompilerTest extends TestCase
         ];
 
         $this->assertInvalidOperation($resource(['example.project'])['operations'][0]);
+        $relation = [
+            'target_resource_key' => 'example.project',
+            'target_role' => 'destination',
+            'input_mode' => 'explicit',
+        ];
+        foreach ([[$relation], [$relation, $relation]] as $index => $relations) {
+            $this->expectModuleCode('MODULE_REGISTRY_CONFLICT', function () use ($index, $target, $resource, $relations): void {
+                $this->compiler()->compile([
+                    $this->manifest('example.target', targetTypes: $index === 0 ? [] : $target),
+                    $this->manifest('example.work-item', ['example.target'], protectedResources: [$resource($relations)]),
+                ]);
+            });
+        }
 
         $registry = $this->compiler()->compile([
             $this->manifest(
@@ -549,12 +562,12 @@ abstract class ProjectCatalogProvider implements \PeanutAdmin\DataPermission\Tar
 namespace Example\Modules\Other;
 
 abstract class ModuleProvider implements \PeanutAdmin\Kernel\Module\ModuleProvider {}
-abstract class ForeignPolicyProvider implements \PeanutAdmin\DataPermission\Provider\ResourceQueryPolicyProvider {}
+abstract class ForeignPolicyProvider implements \PeanutAdmin\DataPermission\Provider\ResourcePolicyProvider {}
 
 namespace Example\Modules\Reference;
 
 abstract class ModuleProvider implements \PeanutAdmin\Kernel\Module\ModuleProvider {}
-abstract class ReferenceQueryProvider implements \PeanutAdmin\DataPermission\Provider\ResourceQueryPolicyProvider {}
+abstract class ReferenceQueryProvider implements \PeanutAdmin\DataPermission\Provider\ResourcePolicyProvider {}
 
 namespace Example\Modules\Target;
 
@@ -571,7 +584,7 @@ abstract class ProjectCatalogProvider implements \PeanutAdmin\DataPermission\Tar
 namespace Example\Modules\WorkItem;
 
 abstract class ModuleProvider implements \PeanutAdmin\Kernel\Module\ModuleProvider {}
-abstract class WorkItemQueryProvider implements \PeanutAdmin\DataPermission\Provider\ResourceQueryPolicyProvider {}
+abstract class WorkItemQueryProvider implements \PeanutAdmin\DataPermission\Provider\ResourcePolicyProvider {}
 
 namespace Dcs\Modules\Store;
 

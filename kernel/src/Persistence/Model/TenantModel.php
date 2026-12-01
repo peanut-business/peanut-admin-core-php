@@ -13,19 +13,29 @@ abstract class TenantModel extends Model
 {
     /** @var bool */ protected $autoWriteTimestamp = false;
 
+    /** @return array<int, mixed> */
     protected function validateAndFilterData(bool $isUpdate): array
     {
         $result = parent::validateAndFilterData($isUpdate);
         if (!$isUpdate && $result[0] !== []) {
             // Explicit schema skips discovery; load it before INSERT so SHOW cannot reset the PDO insert ID.
-            $this->getQuery()->getAutoInc();
+            $query = $this->getQuery();
+            if (method_exists($query, 'getAutoInc')) {
+                $query->getAutoInc();
+            }
         }
         return $result;
     }
 
     public function scopeTenant(BaseQuery $query, TenantScope $scope): void
     {
-        $query->where($query->getTable() . '.tenant_id', $scope->tenantId());
+        $table = $query->getTable();
+        $alias = $query->getOption('alias');
+        $prefix = is_array($alias) && isset($alias[$table]) && is_string($alias[$table]) && $alias[$table] !== ''
+            ? $alias[$table]
+            : $table;
+        $column = $prefix !== '' ? $prefix . '.tenant_id' : 'tenant_id';
+        $query->where($column, $scope->tenantId());
     }
 
     /**
@@ -34,11 +44,14 @@ abstract class TenantModel extends Model
      */
     final public static function tenantAttributes(TenantScope $scope, array $attributes): array
     {
-        if (array_key_exists('tenant_id', $attributes)
-            && (int) $attributes['tenant_id'] !== $scope->tenantId()) {
-            throw new \DomainException('TENANT_WRITE_OWNERSHIP_MISMATCH');
+        if (array_key_exists('tenant_id', $attributes)) {
+            $provided = $attributes['tenant_id'];
+            if ((!is_int($provided) && !(is_string($provided) && ctype_digit($provided)))
+                || (int) $provided !== $scope->tenantId()) {
+                throw new \DomainException('TENANT_WRITE_OWNERSHIP_MISMATCH');
+            }
         }
 
-        return ['tenant_id' => $scope->tenantId(), ...$attributes];
+        return [...$attributes, 'tenant_id' => $scope->tenantId()];
     }
 }

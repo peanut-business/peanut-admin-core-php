@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace PeanutAdmin\Kernel\Module;
 
-use PeanutAdmin\DataPermission\Provider\ResourceQueryPolicyProvider;
+use PeanutAdmin\DataPermission\Provider\ResourcePolicyProvider;
 use PeanutAdmin\DataPermission\Provider\SharedMasterScopeProvider;
 use PeanutAdmin\DataPermission\Target\ResourceTargetCatalogProvider;
 use PeanutAdmin\DataPermission\Target\ResourceTargetResolver;
@@ -14,7 +14,7 @@ final readonly class ModuleRegistryCompiler
     private const CONTRACTS = [
         'TargetResolver' => ResourceTargetResolver::class,
         'TargetCatalogProvider' => ResourceTargetCatalogProvider::class,
-        'ResourceQueryPolicyProvider' => ResourceQueryPolicyProvider::class,
+        'ResourcePolicyProvider' => ResourcePolicyProvider::class,
         'SharedMasterScopeProvider' => SharedMasterScopeProvider::class,
     ];
 
@@ -226,7 +226,10 @@ final readonly class ModuleRegistryCompiler
         return $dependencies;
     }
 
-    /** @param array<string, ManifestDocument> $byKey @return array<string, true> */
+    /**
+     * @param array<string, ManifestDocument> $byKey
+     * @return array<string, true>
+     */
     private function dependencyKeys(ManifestDocument $document, array $byKey): array
     {
         $keys = [];
@@ -262,7 +265,7 @@ final readonly class ModuleRegistryCompiler
         $ownership = $this->arrayString($resource, 'ownership', $moduleKey);
         $this->assertOwnedContract(
             $this->arrayString($resource, 'provider', $moduleKey),
-            'ResourceQueryPolicyProvider',
+            'ResourcePolicyProvider',
             $moduleKey,
         );
         if ($ownership === 'shared_master') {
@@ -352,10 +355,11 @@ final readonly class ModuleRegistryCompiler
 
     private function assertOwnedContract(string $class, string $contract, string $moduleKey): void
     {
-        if (!str_starts_with($class, $this->layout->backendNamespace(ModuleKey::fromString($moduleKey)))) {
+        $moduleNamespace = $this->layout->backendNamespace(ModuleKey::fromString($moduleKey));
+        if (!str_starts_with($class, $moduleNamespace) && !str_starts_with($class, 'PeanutAdmin\\')) {
             throw new ModuleException(
                 'MODULE_CONTRACT_MISSING',
-                "{$class} must be implemented inside its owning module {$moduleKey}.",
+                "{$class} must be implemented inside its owning module {$moduleKey} or a shared PeanutAdmin core provider.",
             );
         }
         $this->assertContract($class, $contract);
@@ -410,11 +414,21 @@ final readonly class ModuleRegistryCompiler
         if (isset($menus[$menuKey])) {
             throw new ModuleException('MODULE_REGISTRY_CONFLICT', "Duplicate menu key: {$menuKey}");
         }
+        if (array_key_exists('navigation_mode', $menu)) {
+            $mode = $this->arrayString($menu, 'navigation_mode', $moduleKey);
+            $path = $this->arrayString($menu, 'route_path', $moduleKey);
+            if (($menu['type'] ?? null) !== 'link' || !\PeanutAdmin\Kernel\Menu\MenuLinkTarget::isValid($mode, $path)) {
+                throw new ModuleException('MODULE_MANIFEST_INVALID', "Unsafe menu link target: {$menuKey}");
+            }
+        }
         if (($menu['type'] ?? null) === 'page') {
             $component = $this->arrayString($menu, 'component_key', $moduleKey);
             if (!in_array($component, $this->frontendComponents, true)) {
                 throw new ModuleException('MODULE_CONTRACT_MISSING', "Unknown frontend component: {$component}");
             }
+        }
+        if (($menu['type'] ?? null) === 'page'
+            || (in_array($menu['type'] ?? null, ['action', 'operation'], true) && isset($menu['required_permission']))) {
             $this->assertAccessibleOwner(
                 $this->arrayString($menu, 'required_permission', $moduleKey),
                 'permission',

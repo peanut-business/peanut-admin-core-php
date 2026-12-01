@@ -21,5 +21,6 @@ final readonly class MenuDefinition
         public array $clientKeys,
         public int $sortOrder = 0,
         public ?string $icon = null,
+        public ?string $navigationMode = null,
     ) {}
 }

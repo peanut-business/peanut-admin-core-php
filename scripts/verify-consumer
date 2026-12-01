@@ -81,9 +81,9 @@ foreach ($classes as $class) {
 }
 printf("PHP-CORE-CONSUMER-001 passed: %d public package namespaces\n", count($classes));
 ' "$consumer/vendor/autoload.php" \
-  'PeanutAdmin\Kernel\Package' \
-  'PeanutAdmin\DataPermission\Package' \
-  'PeanutAdmin\FileMedia\Package' \
+  'PeanutAdmin\Kernel\Menu\MenuLinkTarget' \
+  'PeanutAdmin\DataPermission\Runtime\DataPermissionRuntimeRegistry' \
+  'PeanutAdmin\FileMedia\Storage\StorageObjectKey' \
   'PeanutAdmin\IntegrationSecurity\Webhook\WebhookDestination' \
   'PeanutAdmin\Settings\Secret\SecretStorageContext'
 

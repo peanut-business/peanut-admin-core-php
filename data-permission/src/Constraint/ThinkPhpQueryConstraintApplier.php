@@ -14,14 +14,22 @@ final readonly class ThinkPhpQueryConstraintApplier
 
     public function apply(BaseQuery $query, QueryConstraint $constraint): void
     {
+        // A top-level grant adds no filter. Keep the ORM's guard against unqualified writes.
+        if (!$constraint instanceof AlwaysTrue) {
+            $this->appendPredicate($query, $constraint);
+        }
+    }
+
+    private function appendPredicate(BaseQuery $query, QueryConstraint $constraint): void
+    {
         match (true) {
-            $constraint instanceof AlwaysTrue => null,
+            // ThinkPHP discards empty closures, including the true branch of an OR.
+            $constraint instanceof AlwaysTrue => $query->where(true),
             $constraint instanceof AlwaysFalse => $query->whereRaw('1 = 0'),
             $constraint instanceof TenantEquals => $query->where($constraint->column->value, $constraint->tenantId),
             $constraint instanceof ColumnEquals => $query->where($constraint->column->value, $constraint->value),
-            $constraint instanceof ColumnIn => $query->whereIn($constraint->column->value, $constraint->values),
+            $constraint instanceof ColumnIn => $this->columnIn($query, $constraint),
             $constraint instanceof ColumnNotIn => $query->whereNotIn($constraint->column->value, $constraint->values),
-            $constraint instanceof JsonArrayContainsColumn => $this->jsonArrayContains($query, $constraint),
             $constraint instanceof AndConstraint => $this->and($query, $constraint),
             $constraint instanceof OrConstraint => $this->or($query, $constraint),
             $constraint instanceof ExistsByContract => $this->exists($query, $constraint),
@@ -34,25 +42,23 @@ final readonly class ThinkPhpQueryConstraintApplier
 
     private function and(BaseQuery $query, AndConstraint $constraint): void
     {
-        $pk = $query->getPk();
-        $query->where(function (BaseQuery $nested) use ($constraint, $pk): void {
-            $nested->pk($pk);
+        $query->where(function (BaseQuery $nested) use ($constraint, $query): void {
+            self::copyPk($query, $nested);
             foreach ($constraint->constraints as $child) {
-                $this->apply($nested, $child);
+                $this->appendPredicate($nested, $child);
             }
         });
     }
 
     private function or(BaseQuery $query, OrConstraint $constraint): void
     {
-        $pk = $query->getPk();
-        $query->where(function (BaseQuery $nested) use ($constraint, $pk): void {
-            $nested->pk($pk);
+        $query->where(function (BaseQuery $nested) use ($constraint, $query): void {
+            self::copyPk($query, $nested);
             foreach ($constraint->constraints as $index => $child) {
                 $method = $index === 0 ? 'where' : 'whereOr';
-                $nested->{$method}(function (BaseQuery $branch) use ($child, $pk): void {
-                    $branch->pk($pk);
-                    $this->apply($branch, $child);
+                $nested->{$method}(function (BaseQuery $branch) use ($child, $query): void {
+                    self::copyPk($query, $branch);
+                    $this->appendPredicate($branch, $child);
                 });
             }
         });
@@ -69,21 +75,34 @@ final readonly class ThinkPhpQueryConstraintApplier
         $this->targetSets->apply($query, $constraint);
     }
 
-    /** MySQL JSON_TABLE keeps very large caller-authorized target sets to one bound value. */
-    private function jsonArrayContains(BaseQuery $query, JsonArrayContainsColumn $constraint): void
+    /** Chunk large IN sets into standard indexed OR(IN ...) predicates. */
+    private function columnIn(BaseQuery $query, ColumnIn $constraint): void
     {
-        $query->whereRaw(<<<SQL
-EXISTS (
-    SELECT 1
-    FROM JSON_TABLE(
-        CAST(? AS JSON),
-        '$[*]' COLUMNS (target_id VARCHAR(128) PATH '$')
-    ) requested_target
-    WHERE requested_target.target_id COLLATE utf8mb4_0900_ai_ci = (
-        CAST({$constraint->column->value} AS CHAR CHARACTER SET utf8mb4)
-        COLLATE utf8mb4_0900_ai_ci
-    )
-)
-SQL, [json_encode($constraint->values, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES)]);
+        if ($constraint->values === []) {
+            $query->whereRaw('1 = 0');
+            return;
+        }
+        $chunks = array_chunk(array_values($constraint->values), 500);
+        if (count($chunks) === 1) {
+            $query->whereIn($constraint->column->value, $chunks[0]);
+            return;
+        }
+        $query->where(static function (BaseQuery $nested) use ($constraint, $chunks, $query): void {
+            self::copyPk($query, $nested);
+            foreach ($chunks as $index => $chunk) {
+                if ($index === 0) {
+                    $nested->whereIn($constraint->column->value, $chunk);
+                } else {
+                    $nested->whereOr($constraint->column->value, 'in', $chunk);
+                }
+            }
+        });
+    }
+
+    private static function copyPk(BaseQuery $source, BaseQuery $target): void
+    {
+        if (method_exists($source, 'getPk')) {
+            $target->pk($source->getPk());
+        }
     }
 }
