@@ -252,12 +252,7 @@ final readonly class IdempotencyService
             if (!$locked instanceof Model) {
                 throw new \RuntimeException('Known idempotency record disappeared before it could be locked.');
             }
-            $lockedData = $locked->getData();
-            if (self::isExpired($lockedData, $now)) {
-                return $this->reclaimExpired($query, $lockedData, $requestHash, $expiresAt, $now);
-            }
-
-            return $this->existing($lockedData, $requestHash);
+            return $this->resolveLocked($query, $locked->getData(), $requestHash, $expiresAt, $now);
         }
 
         try {
@@ -295,34 +290,42 @@ final readonly class IdempotencyService
             if (!$known instanceof Model) {
                 throw new \RuntimeException('Competing idempotency record could not be loaded.');
             }
-            $lockedData = $known->getData();
-            if (self::isExpired($lockedData, $now)) {
-                return $this->reclaimExpired($query, $lockedData, $requestHash, $expiresAt, $now);
-            }
-
-            return $this->existing($lockedData, $requestHash);
+            return $this->resolveLocked($query, $known->getData(), $requestHash, $expiresAt, $now);
         }
     }
 
     /** @param array<string,mixed> $lockedData */
-    private function reclaimExpired(
+    private function resolveLocked(
         BaseQuery $query,
         array $lockedData,
         string $requestHash,
         DateTimeImmutable $expiresAt,
         DateTimeImmutable $now,
     ): IdempotencyRecord {
+        // A deadline expires a retained result, not the right to finish an
+        // outstanding operation. Its external effect may still be in flight.
+        if (!in_array($lockedData['status'] ?? null, ['completed', 'failed'], true)
+            || !self::isExpired($lockedData, $now)) {
+            return $this->existing($lockedData, $requestHash);
+        }
         $id = (int) $lockedData['id'];
-        (clone $query)->where('id', $id)->update([
-            'request_hash' => $requestHash,
-            'status' => 'processing',
-            'response_status' => null,
-            'response_body_json' => null,
-            'resource_type' => null,
-            'resource_id' => null,
-            'expires_at' => self::date($expiresAt),
-            'updated_at' => self::date($now),
-        ]);
+        $updated = (clone $query)->where('id', $id)
+            ->where('status', $lockedData['status'])
+            ->where('expires_at', $lockedData['expires_at'])
+            ->update([
+                'request_hash' => $requestHash,
+                'status' => 'processing',
+                'response_status' => null,
+                'response_body_json' => null,
+                'resource_type' => null,
+                'resource_id' => null,
+                'expires_at' => self::date($expiresAt),
+                'updated_at' => self::date($now),
+            ]);
+
+        if ($updated !== 1) {
+            throw new ApiException('IDEMPOTENCY_STATE_CONFLICT', 409, 'Idempotency record changed before reuse.');
+        }
 
         return new IdempotencyRecord(
             $id,
