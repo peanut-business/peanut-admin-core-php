@@ -134,6 +134,25 @@ final class IdempotencyContractTest extends TestCase
             self::assertSame('processing', $reclaimed->status);
             self::assertNull($reclaimed->responseBody);
             self::assertNull($read($scope, 2, 'fixture.write', str_repeat('b', 64)));
+
+            // An external operation may still be pending after its timestamp passes.
+            $retry = static fn(string $hash) => $db->transaction(static fn() => $service->beginTenant(
+                $scope, 2, 'fixture.write', $key, $hash,
+                new DateTimeImmutable('2099-01-03T00:00:00Z'),
+                new DateTimeImmutable('2099-01-02T00:00:00Z'),
+            ));
+            self::assertFalse($retry($reclaimed->requestHash)->acquiredForExecution());
+            try {
+                $retry(str_repeat('c', 64));
+                self::fail('Expiry alone must not release a processing request.');
+            } catch (ApiException $error) {
+                self::assertSame('IDEMPOTENCY_KEY_REUSED', $error->errorCode);
+            }
+            $service->completeTenant($scope, $reclaimed->id, 200, ['receipt' => 'late']);
+            self::assertSame(['receipt' => 'late'], $read($scope, 2, 'fixture.write', $reclaimed->requestHash)?->responseBody);
+            // The caller supplied an absolute expiry. Only independent business
+            // evidence permits the retained lookup above after that deadline.
+            self::assertTrue($retry($reclaimed->requestHash)->acquiredForExecution());
         } finally {
             Container::setInstance($previous);
         }
