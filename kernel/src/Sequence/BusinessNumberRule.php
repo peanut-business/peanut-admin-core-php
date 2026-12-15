@@ -11,6 +11,7 @@ final readonly class BusinessNumberRule
         public string $dateFormat,
         public int $width,
         public string $reset,
+        public ?\DateTimeZone $timezone = null,
     ) {
         if ($width < 1 || $width > 18) {
             throw new \InvalidArgumentException('Business number width must be between 1 and 18.');

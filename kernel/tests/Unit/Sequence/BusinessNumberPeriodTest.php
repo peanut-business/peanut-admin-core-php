@@ -13,6 +13,26 @@ use PHPUnit\Framework\TestCase;
 
 final class BusinessNumberPeriodTest extends TestCase
 {
+    public function testExplicitTimezoneControlsDateAndResetAtSameInstant(): void
+    {
+        $store = new class implements AtomicSequenceStore {
+            private array $values = [];
+            public function next(string $key): int
+            {
+                return $this->values[$key] = ($this->values[$key] ?? 0) + 1;
+            }
+        };
+        $generator = new BusinessNumberGenerator(new SequenceGenerator($store));
+        $utc = new BusinessNumberRule('U', 'Ymd', 2, 'day', new \DateTimeZone('UTC'));
+        $local = new BusinessNumberRule('L', 'Ymd', 2, 'day', new \DateTimeZone('Asia/Shanghai'));
+        $before = new DateTimeImmutable('2026-12-15T15:59:00Z');
+        $after = new DateTimeImmutable('2026-12-15T16:00:00Z');
+        self::assertSame('U2026121501', $generator->next('utc', $utc, $before));
+        self::assertSame('U2026121502', $generator->next('utc', $utc, $after));
+        self::assertSame('L2026121501', $generator->next('local', $local, $before));
+        self::assertSame('L2026121601', $generator->next('local', $local, $after));
+    }
+
     public function testOnlyTheConfiguredBoundaryRestartsTheCounter(): void
     {
         $store = new class implements AtomicSequenceStore {

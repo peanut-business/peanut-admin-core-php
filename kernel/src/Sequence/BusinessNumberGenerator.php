@@ -16,7 +16,10 @@ final readonly class BusinessNumberGenerator
             throw new \InvalidArgumentException('Invalid business number key.');
         }
 
-        $now ??= new DateTimeImmutable();
+        $now ??= new DateTimeImmutable('now', $rule->timezone);
+        if ($rule->timezone !== null) {
+            $now = $now->setTimezone($rule->timezone);
+        }
         $period = match ($rule->reset) {
             'day' => $now->format('Ymd'),
             'month' => $now->format('Ym'),

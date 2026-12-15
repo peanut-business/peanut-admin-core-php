@@ -8,10 +8,13 @@ use PDO;
 
 final readonly class MySqlSequenceStore implements AtomicSequenceStore
 {
-    public function __construct(private PDO $pdo, private int $tenantId)
+    public function __construct(private PDO $pdo, private int $tenantId, private string $table)
     {
         if ($tenantId < 1) {
             throw new \InvalidArgumentException('A positive tenant ID is required.');
+        }
+        if (!preg_match('/^[A-Za-z0-9_]{1,64}$/D', $table)) {
+            throw new \InvalidArgumentException('Invalid sequence table identifier.');
         }
     }
 
@@ -22,7 +25,7 @@ final readonly class MySqlSequenceStore implements AtomicSequenceStore
         }
 
         $statement = $this->pdo->prepare(
-            'INSERT INTO pa_business_sequence (tenant_id, sequence_key, current_value) '
+            'INSERT INTO `' . $this->table . '` (tenant_id, sequence_key, current_value) '
             . 'VALUES (:tenant_id, :sequence_key, LAST_INSERT_ID(1)) '
             . 'ON DUPLICATE KEY UPDATE current_value = LAST_INSERT_ID(current_value + 1)'
         );
