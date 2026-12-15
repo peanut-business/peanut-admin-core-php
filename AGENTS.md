@@ -1,15 +1,9 @@
 # peanut-admin-core-php
 
-**最高研发基准条款：Core 提供底层依赖、Scaffold 提供通用底座、Module 应用开发并发行共用能力、业务应用基于脚手架安装模块后实现业务。**
+**层级定位（PHP Core 技术内核层）**：本仓仅提供 PHP 技术内核、Scope、模块机制与 ThinkPHP 接入原语；完整共用业务（身份、文件、文档、业务状态等）归 `peanut-module-code`，宿主外壳归 `peanut-admin-code`，行业业务归各自业务应用。禁止反向依赖 Code；仅本仓真实变化时发版。
 
-后续任何本仓规则不得与该四层归属冲突；本仓仅拥有 PHP 技术内核与必要原语，身份、文件、文档、业务状态等完整共用业务归 Module 作者，行业专属业务归其实际应用。只有真实影响 Core 时才发 Core；本条不授予测试、发布或数据操作权限。
+## 维护与交付边界
 
-PHP technical kernel, Scope, module mechanisms and ThinkPHP integration; no complete business services or reverse imports from Code.
-
-Before editing, locate the authorized peanut-admin-project using Git common-dir/repos mapping; do not assume worktrees are adjacent. Treat Project `AGENTS.md` as the L0 entry, load `python3 scripts/docs-governance read --core --content`, then select only the task route(s) required by the current write set/risk. Read only the current task/stage portions of Project state documents when relevant; do not load STATUS/PLAN wholesale. Approval/implementation state lives only in Project, not copied here. Unavailable authoritative rules: report and limit to safe read-only inspection.
-
-Use Project `docs-governance read --areas <areas>` only to locate domain rule IDs and `read --ids <ids> --content` for exact rules actually needed; follow Project AGENTS when a selected public Code rule requires an explicit Code candidate. After context compression/summary, model or executor switch, Session recovery, `history_lost`, or loss of certainty about the current task/write set/routes, reload Project AGENTS → core → current task route before the next rule-dependent write or expensive validation. Run full governance `check` only at the appropriate governance boundary, and run affected behavior tests for the actual Core change. Do not load entire handbook/API/migration data by default or file self-certified reading receipts. Rules suspected wrong: report evidence/impact and await the user's decision before changing semantics; pause only affected work.
-
-Use the existing dev tree for ordinary serial changes; create isolated worktrees only for demonstrated concurrent write conflicts or an explicitly required qualification boundary. Preserve concurrent work; normal validated integration/push to dev, verify remote refs; never force/rewrite history. main, formal publication/deployment, real customer/financial data, paid plans, visibility and license changes require applicable authorization. No private rules, credentials or customer data in public repos.
-
-Absorb useful rules/open issues before deleting confirmed duplicates or unused one-time tools; no archive/redirect stubs. Preserve live tests, migrations, licenses and others' resources. Docs-only changes neither prove runtime acceptance nor require repinning packages or unrelated product tests.
+- 维护者任务按需直接查阅私有 `peanut-admin-project/AGENTS.md` 及 `project-rules/README.md` 对应规则文档；变更只验证受影响的 Core 行为测试。
+- 日常单任务串行直接在主目录 `dev` 完成，多端或同仓多任务并行写代码默认使用独立 worktree 隔离；正常提交并推送 `dev`，不向公开仓写入私有规则、凭据或客户数据。`main`、公开发行、部署与许可证变更须相应授权。
+- 实例管理员凭据归已安装应用自身所有；PHP Core 仅提供技术原语，不读取、生成或存储实例凭据文件。
