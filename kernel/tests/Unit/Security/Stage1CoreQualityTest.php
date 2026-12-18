@@ -175,13 +175,16 @@ final class Stage1CoreQualityTest extends TestCase
 
         $adapter = new ProblemDetailsAdapter($logger);
         $requestId = RequestId::fromHeader('req_0123456789abcdef0123456789abcdef');
-        $response = $adapter->respond(new \RuntimeException('boom'), $requestId);
+        $response = $adapter->respond(new \RuntimeException('internal fixture detail'), $requestId);
 
         self::assertSame(500, $response->status);
         self::assertCount(1, $records);
         self::assertSame('error', $records[0]['level']);
         self::assertSame('EXTERNAL_OPERATION_INTERNAL_ERROR', $records[0]['message']);
-        self::assertSame($requestId->value, $records[0]['context']['request_id']);
+        self::assertSame([
+            'request_id' => $requestId->value,
+            'exception' => \RuntimeException::class,
+        ], $records[0]['context']);
     }
 
     public function testStandardResourcePolicyProviderDeduplicatesWithinSingleDecision(): void
