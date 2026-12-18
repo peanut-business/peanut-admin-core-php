@@ -58,7 +58,6 @@ final readonly class ProblemDetailsAdapter
         $this->logger?->error('EXTERNAL_OPERATION_INTERNAL_ERROR', [
             'request_id' => $requestId->value,
             'exception' => $throwable::class,
-            'message' => $throwable->getMessage(),
         ]);
 
         return new ApiException('INTERNAL_ERROR', 500, 'An internal error occurred.');
